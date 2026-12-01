@@ -26,22 +26,22 @@ Dataloader = ShenzenDataLoader(batch_size = 64,
 )
 
 patience_limit = 0
-
+past_loss = 0
 for itest in Dataloader:
     for Fold in itest:
         epoch = 0
         X_validation, y_validation = Fold["validation"]
         i_fold, j_fold = Fold.get_id()
+
         while patience_limit <= PATIENCE:
             for batch, X_train, y_train in enumerate(Fold["train"]):
                 model.train()
 
                 # Forward Pass
                 y_logits = model.forward(X_train)
-                y_pred = torch.sigmoid(y_logits)
 
                 # Calculate Loss
-                loss = criterion(y_pred, y_train)
+                loss = criterion(y_logits, y_train)
 
                 # Optimizer zero grad
                 optimizer.zero_grad()
@@ -53,19 +53,23 @@ for itest in Dataloader:
                 optimizer.step()
 
             avg_loss = 0
-            tracker.write_track_file(i_fold = i_fold,
-                                     j_fold = j_fold,
-                                     data_type = "train",
-                                     epoch = epoch,
-                                     loss = avg_loss,
-                                     sensitivity = 0,
-                                     specificity = 0,
-                                     sp_value = 0)
 
             with torch.inference_mode():
                     y_logits_validation = model.forward(X_validation)
-                    y_pred_validation = torch.sigmoid(y_logits)
 
                     # Calculate Loss
-                    loss = criterion(y_pred_validation, y_train)
+                    loss = criterion(y_logits_validation, y_train)
+
+                    sensitivity = 0
+                    specificity = 0
+                    sp_value = 0
+
+                    tracker.write_track_file(i_fold = i_fold,
+                            j_fold = j_fold,
+                            data_type = "validation",
+                            epoch = epoch,
+                            loss = loss,
+                            sensitivity = 0,
+                            specificity = 0,
+                            sp_value = 0)
         epoch += 1
