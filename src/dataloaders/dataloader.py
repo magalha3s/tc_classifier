@@ -9,7 +9,7 @@ import pickle
 from pathlib import Path
 
 # Local Files
-from .. import utils
+import utils
 
 class FoldIter:
     def __init__(self, data : list[torch.Tensor], labels: list[torch.Tensor], batch_size : int, lazy_load : bool = True, shuffle : bool = True) -> None:
@@ -145,12 +145,12 @@ class FoldDataLoader():
                                      lazy_load = self.lazy_load,
                                      shuffle = self.shuffle,
                                      batch_size = self.batch_size,
-                                     id = (i + 1,j + 2)))
+                                     id = (i+1,j if j + 1 < i+1 else j + 2)))
                 
             self.dataset.append(data_row)
 
     def __iter__(self) -> list:
-        return self.dataset
+        return iter(self.dataset)
 
     def _check_path_declarations(self):
         if self.splits_path == None:

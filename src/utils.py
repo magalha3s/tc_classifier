@@ -10,10 +10,10 @@ import torchxrayvision as xrv
 from pathlib import Path
 import copy
 import csv
-import math
+import subprocess
 
 # Local Files
-from . import io_tools
+import io_tools
 
 def makeFrame( path : Path, image_folder : Path = Path("images")) -> dict[int, tuple[torch.Tensor, torch.Tensor]]:
     with open(path, "r") as frame:
@@ -64,6 +64,7 @@ def set_seeds(seed: int=67) -> None:
     torch.cuda.manual_seed(seed)
 
 def print_ascii():
+    subprocess.run("clear", shell = True)
     print(r"""
 
  _____  ___   _____           _       

@@ -2,8 +2,6 @@ from pathlib import Path
 import csv
 import os
 
-from .dataloaders.dataloader import FoldDataLoader
-
 track_file_name = False
 
 HEADER_NAMES = ["i_fold", "j_fold", "type", "epoch", "loss", "sensitivity", "specificity", "sp_value"]
