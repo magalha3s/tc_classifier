@@ -1,10 +1,8 @@
 # TC Classifier
 
-[![Python](https://img.shields.io/badge/Python-3.14+-3776AB?logo=python&logoColor=white)](https://www.python.org/) ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white) ![License](https://img.shields.io/badge/license-MIT-green)
+[![Python](https://img.shields.io/badge/Python-3.14+-3776AB?logo=python&logoColor=white)](https://www.python.org/) ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white)
 
-A Python project for fine-tuning a TorchXRayVision CheXpert DenseNet model for binary chest X-ray classification.
-
-The project loads chest X-ray images, prepares them for TorchXRayVision, freezes the pretrained DenseNet backbone, replaces the classifier head with a single-output binary classifier, and evaluates the model across nested cross-validation folds.
+A Python project for fine-tuning a TorchXRayVision CheXpert DenseNet model for binary chest X-ray classification. The training workflow uses nested cross-validation, trains a binary classifier head, selects the best model using validation loss, and evaluates each selected model on its held-out test fold.
 
 ## Installation
 
@@ -27,9 +25,9 @@ source .venv/bin/activate
 
 The dataset is described by a CSV file and a serialized pickle file containing nested cross-validation splits.
 
-### CSV file
+### CSV file and images
 
-The CSV must contain `image_path` and `target` columns:
+The CSV must contain `image_path` and `target` columns. Labels must be exactly `True` or `False`:
 
 ```csv
 ,image_path,target
@@ -37,11 +35,7 @@ The CSV must contain `image_path` and `target` columns:
 1,case_002.png,False
 ```
 
-Each row's first column is used as the dataset index. Labels must use `True` or `False` exactly. `makeFrame` loads each image from `<CSV directory>/<image_folder>/<basename>`.
-
-### Image folder
-
-Place images in a directory and assign that directory to `FoldDataLoader.image_folder` through a subclass:
+Each row's first column is used as the dataset index. Images are loaded from an `images` directory beside the CSV, using the basename from `image_path`. For example:
 
 ```text
 project/
@@ -52,78 +46,79 @@ project/
     └── case_002.png
 ```
 
-## Data loading
+The split pickle must contain the nested train, validation, and test indices expected by `FoldDataLoader`.
 
-`FoldDataLoader` is the base class for dataset-specific dataloaders:
+## Configure dataset paths
 
-```python
-from pathlib import Path
-from dataloaders.dataloader import FoldDataLoader
+Training paths are read from environment variables. Start with the provided `example.env` template and create a local `paths.env` file in the repository root:
 
-class ShenzenDataLoader(FoldDataLoader):
-    def __init__(self, batch_size, lazy_load=False, shuffle=False):
-        super().__init__(batch_size, lazy_load, shuffle)
-
-        self.splits_path = Path("path/to/splits.pkl")
-        self.csv_path = Path("path/to/dataset.csv")
-        self.image_folder = Path("images")
-
-        self._make_dataset()
+```bash
+cp example.env paths.env
 ```
 
-`FoldIter` provides batched training data, while validation and test datasets are returned as complete tensors. Images are resized to `224 × 224`, converted to grayscale, converted to tensors, and normalized to the `[-1024, 1024]` range expected by TorchXRayVision.
+Edit `paths.env` and set the paths to your dataset's split pickle and CSV. For the current training entry point, the Shenzhen paths are used:
+
+```dotenv
+SHENZEN_SPLITS="/path/to/splits.pkl"
+SHENZEN_CSV="/path/to/dataset.csv"
+MANAUS_SPLITS=""
+MANAUS_CSV=""
+SANTA_CASA_SPLITS=""
+SANTA_CASA_CSV=""
+```
+
+Use paths to the actual files; the image directory is expected to be named `images` beside the CSV. The Manaus and Santa Casa variables are included in the template for other dataset configurations, but `src/train.py` currently instantiates `ShenzenDataLoader` and reads only `SHENZEN_SPLITS` and `SHENZEN_CSV`.
+
+Load the variables into the environment and run training from the repository root:
+
+```bash
+set -a
+source paths.env
+set +a
+python src/train.py
+```
+
+`paths.env` is a local configuration file. Do not commit machine-specific dataset paths or data to the repository.
 
 ## Model
 
-`utils.get_model()` loads the pretrained `densenet121-res224-chex` weights, freezes every backbone parameter, and replaces the original classifier with:
+`utils.get_model()` loads the pretrained `densenet121-res224-chex` weights, freezes the backbone, and replaces the classifier with a single-output binary head:
 
 ```python
 torch.nn.Linear(1024, 1)
 ```
 
-The pretrained backbone remains frozen, so only the new classifier head is trained:
-
-```python
-import utils
-
-model = utils.get_model(apply_sigmoud=False)
-optimizer = torch.optim.Adam(model.classifier.parameters(), lr=0.001)
-criterion = torch.nn.BCEWithLogitsLoss()
-```
+Only the new classifier head is trained. The loss is binary cross-entropy with logits (`BCEWithLogitsLoss`).
 
 ## Training
 
-Configure the paths and image folder in `ShenzenDataLoader`, then run the training entry point from the repository root:
+Run `python src/train.py` after configuring and exporting the dataset paths as described above. The current training settings are defined near the top of `src/train.py`:
 
-```bash
-python src/train.py
-```
-
-The current entry point uses:
-
-- Batch size: `64` in `ShenzenDataLoader`
-- Learning rate: `0.001`
-- Epochs: `5`
-- Optimizer: Adam
-- Loss: binary cross-entropy with logits
+- Batch size: `32`
+- Learning rate: `0.001` with Adam
+- Early-stopping patience: `5` epochs
+- Validation-loss delta: `0.02`
 - Classification threshold: `0.5`
 
-The training loop trains a new classifier head for every nested fold and records training, validation, and test metrics. It writes per-fold results to `log.csv` and the learned classifier state dictionaries to `state_dicts.pkl`.
+Training iterates through the nested folds, shuffles training data, and trains a fresh classifier head for each fold. Validation loss and sensitivity, specificity, and the combined `sp_value` are recorded for each epoch. Training stops after validation loss ceases to improve for the configured patience; the best validation model is then evaluated on the test fold.
+
+The run writes metrics to `log.csv` and saves the learned classifier-head state dictionaries for all folds to `state_dicts.pkl` in the current working directory. If `log.csv` from an earlier run exists, the tracker prompts before overwriting it.
 
 ## Project structure
 
 ```text
 .
-├── setup.sh                         # Virtual environment and dependency setup
-├── requirements.txt                 # Python dependencies
+├── example.env                       # Environment-variable template for dataset paths
+├── setup.sh                          # Virtual environment and dependency setup
+├── requirements.txt                  # Python dependencies
 ├── src/
-│   ├── train.py                     # Training loop and hyperparameters
-│   ├── utils.py                     # Frame creation, metrics utilities, and model setup
-│   ├── io_tools.py                  # TorchXRayVision-compatible image transforms
-│   ├── tracker.py                   # CSV metric logging
+│   ├── train.py                      # Training loop, evaluation, and hyperparameters
+│   ├── utils.py                      # Image loading, metrics utilities, and model setup
+│   ├── io_tools.py                   # TorchXRayVision-compatible image transforms
+│   ├── tracker.py                    # CSV metric logging
 │   └── dataloaders/
-│       ├── dataloader.py            # Nested-fold and batch data-loading classes
-│       └── shenzendataloader.py     # Dataset-specific dataloader configuration
+│       ├── dataloader.py             # Nested-fold and batch data-loading classes
+│       └── shenzendataloader.py      # Shenzhen dataset path configuration
 └── README.md
 ```
 
