@@ -10,6 +10,12 @@ echo "
 
 "
 
+# Copy the example environment file to the working directory
+if [ ! -f "paths.env" ]; then
+    cp .assets/example.env ./paths.env 2>/dev/null
+fi
+echo -e "\033[33mFill 'paths.env' and source it\033[0m"
+
 # Check if environment exists
 if [[ -d ".venv" ]]; then
     printf "\033[0;31mVirtual environment already exists!\033[0m\n"

@@ -122,3 +122,34 @@ def get_model(apply_sigmoud: bool = False) -> xrv.models.DenseNet:
     model.classifier = torch.nn.Linear(1024,1)  # Change classificer head
 
     return model.to("cuda" if torch.cuda.is_available() else "cpu")
+
+def in_delta_neighborhood(loss: float, best_loss: float, delta: float):
+    if best_loss == float("inf"):
+        return False
+    else:
+        return ((best_loss - loss)/best_loss) < delta
+
+def calculate_metrics(y_true: torch.Tensor, y_logits: torch.Tensor) -> tuple[float,float,float]:
+
+    y_pred = (torch.sigmoid(y_logits) >= 0.5).float()
+
+    y_true = y_true.view(-1)
+    y_pred = y_pred.view(-1)
+
+    TP = ((y_pred == 1) & (y_true == 1)).sum().item()
+    TN = ((y_pred == 0) & (y_true == 0)).sum().item()
+    FP = ((y_pred == 1) & (y_true == 0)).sum().item()
+    FN = ((y_pred == 0) & (y_true == 1)).sum().item()
+
+    sensitivity = TP / (TP + FN) if (TP + FN) > 0 else 0.0
+    specificity = TN / (TN + FP) if (TN + FP) > 0 else 0.0
+    sp_value = (((sensitivity+specificity)/2) ** 0.5) * ((sensitivity * specificity) ** 0.5)
+
+    return sensitivity, specificity, sp_value
+
+def seed_progress():
+    x: int = 1
+
+    while True:
+        yield x
+        x += 1

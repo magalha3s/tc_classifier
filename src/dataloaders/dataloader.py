@@ -24,6 +24,9 @@ class FoldIter:
         self.labels = labels
         self.shuffle = shuffle
 
+        # Seed generator
+        self.seeds = utils.seed_progress()
+
         if len(self.data) != len(self.labels):
             raise ValueError(f"data and labels size must match")
 
@@ -41,6 +44,9 @@ class FoldIter:
 
             # ordered index list
             index_list : list[int] = [i for i in range(len(self.data))]
+
+            # Seet seed for experiment
+            random.seed(next(self.seeds))
 
             # shuffles the index list
             random.shuffle(index_list)
@@ -78,9 +84,9 @@ class Fold():
                                            batch_size = batch_size,
                                            shuffle = shuffle),
 
-                            "validation": (data[1], labels[1]),
+                            "validation": (data[2], labels[2]),
 
-                            "test": (data[2], labels[2])}
+                            "test": (data[1], labels[1])}
         
         # Fold unique identifier 
         self.id = id
@@ -164,7 +170,7 @@ class FoldDataLoader():
                                      labels = labels,
                                      shuffle = self.shuffle,
                                      batch_size = self.batch_size,
-                                     id = (i+1, j + 1 if j + 1 < i+1 else j + 2)))
+                                     id = (i, j)))
 
                 # Add one folder to size counter
                 self.size += 1

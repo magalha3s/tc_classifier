@@ -1,6 +1,7 @@
 # Native Libs
 import copy
 import pickle
+import subprocess
 
 # External Libs
 import torch
@@ -9,53 +10,34 @@ from rich.progress import Progress
 
 # Local Files
 from dataloaders.shenzendataloader import ShenzenDataLoader
+from utils import in_delta_neighborhood
 import utils
 import tracker
 
+# Print small ascii art
 utils.print_ascii()
 
 # Hyperparameters
 LR = 0.001
 BATCH_SIZE = 32
 PATIENCE = 5
-THRESHOLD = 0.5
 DELTA = 0.02
 
-print("\033[32mModel Setup Started\033[0m")
-
+# Dataloader and loss function setup
+print("\033[92mModel Setup Started\033[0m")
 criterion = torch.nn.BCEWithLogitsLoss()
 Dataloader = ShenzenDataLoader(
     batch_size=BATCH_SIZE,
     shuffle=True
 )
 
+# Clear Terminal
+subprocess.run("clear", shell = True)
+utils.print_ascii()
+print("\033[92mModel Training Started\033[0m")
+
 # Dict to store state dicts per ID
 models_state_dicts = {}
-
-def in_delta_neighborhood(loss: float, best_loss: float, delta: float):
-    if best_model == float("inf"):
-        return False
-    else:
-        return ((best_loss - loss)/best_loss) < delta
-
-def calculate_metrics(y_true: torch.Tensor, y_logits: torch.Tensor) -> tuple[float,float,float]:
-    global THRESHOLD
-
-    y_pred = (torch.sigmoid(y_logits) >= THRESHOLD).float()
-
-    y_true = y_true.view(-1)
-    y_pred = y_pred.view(-1)
-
-    TP = ((y_pred == 1) & (y_true == 1)).sum().item()
-    TN = ((y_pred == 0) & (y_true == 0)).sum().item()
-    FP = ((y_pred == 1) & (y_true == 0)).sum().item()
-    FN = ((y_pred == 0) & (y_true == 1)).sum().item()
-
-    sensitivity = TP / (TP + FN) if (TP + FN) > 0 else 0.0
-    specificity = TN / (TN + FP) if (TN + FP) > 0 else 0.0
-    sp_value = (((sensitivity+specificity)/2) ** 0.5) * ((sensitivity * specificity) ** 0.5)
-
-    return sensitivity, specificity, sp_value
 
 with Progress() as progress:
     train_progress = progress.add_task("[green]Training Models ...", total = 90)
@@ -128,7 +110,7 @@ with Progress() as progress:
                         validation_loss: float = criterion(y_logits_validation, y_validation).item()
 
                         # Calculate metrics
-                        validation_sensitivity, validation_specificity, validation_sp = calculate_metrics(y_validation, y_logits_validation)
+                        validation_sensitivity, validation_specificity, validation_sp = utils.calculate_metrics(y_validation, y_logits_validation)
 
                     # Save epoch information
                     tracker.write_track_file(
@@ -167,7 +149,7 @@ with Progress() as progress:
 
                     test_loss: float = criterion(y_logits_test, y_test).item()
 
-                    test_sensitivity, test_specificity, test_sp = calculate_metrics(y_test, y_logits_test)
+                    test_sensitivity, test_specificity, test_sp = utils.calculate_metrics(y_test, y_logits_test)
 
                 tracker.write_track_file(
                     i_fold=i_fold,

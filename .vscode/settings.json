@@ -3,4 +3,5 @@
         "${workspaceFolder}"
     ],
     "python.analysis.autoSearchPaths": true,
+    "python.terminal.useEnvFile": true,
 }
