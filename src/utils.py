@@ -1,6 +1,5 @@
 # External Libs
 import torch
-import matplotlib.pyplot as plt
 import numpy as np
 from PIL import Image
 from rich.progress import Progress
@@ -11,11 +10,12 @@ from pathlib import Path
 import copy
 import csv
 import subprocess
+import typing
 
 # Local Files
 import io_tools
 
-def makeFrame( path : Path, image_folder : Path = Path("images")) -> dict[int, tuple[torch.Tensor, torch.Tensor]]:
+def makeFrame( path: Path, image_folder: Path = Path("images")) -> dict[int, tuple[torch.Tensor, torch.Tensor]]:
     with open(path, "r") as frame:
 
         dict_out = {}
@@ -23,15 +23,13 @@ def makeFrame( path : Path, image_folder : Path = Path("images")) -> dict[int, t
 
         try:
             label_column = frame[0].index('target')
-        
-        except ValueError as e:
-            raise e("'target' row not found in dataset")
+        except ValueError:
+            raise ValueError("'target' row not found in dataset")
 
         try:
             image_path_column = frame[0].index('image_path')
-        
-        except ValueError as e:
-            raise e("'image_path' row not found in dataset")
+        except ValueError:
+            raise ValueError("'image_path' row not found in dataset")
 
         with Progress() as progress:
             load_progress = progress.add_task("[green]Loading Image Folder ...", total = len(frame) - 1)
@@ -49,10 +47,10 @@ def makeFrame( path : Path, image_folder : Path = Path("images")) -> dict[int, t
                     progress.update(load_progress, advance = 1)
             
             except ValueError:
-                raise ValueError(f"invalid index '{row[0]}' in row '{', '.join(row)}'")
+                raise ValueError(f"invalid index '{row[0]}' in row '{', '.join(row)}'") # type: ignore
             
             except IndexError as e:
-                raise IndexError(f"invalid row '{', '.join(row)}'")
+                raise IndexError(f"invalid row '{', '.join(row)}'") # type: ignore
  
             return dict_out
 
@@ -75,19 +73,19 @@ def print_ascii():
 
 """)
 
-def mapToTensor(index : np.int64, info_type: str, frame : dict[int, tuple[torch.Tensor, torch.Tensor]]) -> torch.Tensor:
-    options = {"image" : 0, "label" : 1}
+def mapToTensor(np_index: np.int64, info_type: typing.Literal["image", "label"], frame: dict[int, tuple[torch.Tensor, torch.Tensor]]) -> torch.Tensor:
+    options = {"image": 0, "label": 1}
 
-    index = int(index)
+    index = int(np_index)
 
     if info_type in options.keys():
-        info_type = options[info_type]
+        info_type_index = options[info_type]
     else: 
         raise KeyError(info_type)
     
-    return copy.copy(frame[index][info_type])
+    return copy.copy(frame[index][info_type_index])
 
-def mapToTensorListWise(type_list : list[list[np.int64]], frame : dict[int, tuple[torch.Tensor, torch.Tensor]]):
+def mapToTensorListWise(type_list: list[list[np.int64]], frame: dict[int, tuple[torch.Tensor, torch.Tensor]]) -> tuple[list[list[torch.Tensor]], list[list[torch.Tensor]]]:
     images = []
     labels = []
 
@@ -95,11 +93,11 @@ def mapToTensorListWise(type_list : list[list[np.int64]], frame : dict[int, tupl
         images_append = []
         labels_append = []
         for index in _type:
-            images_append.append(mapToTensor(index = index,
+            images_append.append(mapToTensor(np_index = index,
                                             info_type = "image",
                                             frame = frame))
 
-            labels_append.append(mapToTensor(index = index,
+            labels_append.append(mapToTensor(np_index = index,
                                             info_type = "label",
                                             frame = frame))
 
@@ -111,7 +109,7 @@ def mapToTensorListWise(type_list : list[list[np.int64]], frame : dict[int, tupl
 def model_freeze(model: xrv.models.DenseNet):
     for parameter in model.parameters():
         parameter.requires_grad = False
-    model.op_threshs = None
+    model.op_threshs = None # type: ignore
 
     return model
 
