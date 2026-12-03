@@ -125,14 +125,14 @@ class FoldDataLoader():
         else:
             self.shuffle = shuffle
 
-        # Make the Dataset
-        self.__make_dataset()
-
         # Dataset informations
         self.size = 0
         self.samples = 0
 
-    def __make_dataset(self) -> None:
+        # Make the Dataset
+        # self.make_dataset()
+
+    def make_dataset(self) -> None:
         # Check if splits_path, csv_path and image_folder were correctly declared in chield class
         self.__check_path_declarations()
 
@@ -164,7 +164,7 @@ class FoldDataLoader():
                                      labels = labels,
                                      shuffle = self.shuffle,
                                      batch_size = self.batch_size,
-                                     id = (i+1,j if j + 1 < i+1 else j + 2)))
+                                     id = (i+1, j + 1 if j + 1 < i+1 else j + 2)))
 
                 # Add one folder to size counter
                 self.size += 1

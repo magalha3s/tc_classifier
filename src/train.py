@@ -1,13 +1,14 @@
-# External Libs
-import pickle
+# Native Libs
 import copy
+import pickle
+
+# External Libs
 import torch
 import torchxrayvision as xrv
 from rich.progress import Progress
 
 # Local Files
 from dataloaders.shenzendataloader import ShenzenDataLoader
-from dataloaders.dataloader import FoldIter
 import utils
 import tracker
 
@@ -25,7 +26,6 @@ print("\033[32mModel Setup Started\033[0m")
 criterion = torch.nn.BCEWithLogitsLoss()
 Dataloader = ShenzenDataLoader(
     batch_size=BATCH_SIZE,
-    lazy_load=True,
     shuffle=True
 )
 

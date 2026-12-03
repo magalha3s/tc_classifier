@@ -1,3 +1,4 @@
+# Native Libs
 from pathlib import Path
 import csv
 
@@ -27,7 +28,7 @@ def make_track_file() -> None:
 
 
 
-def write_track_file(i_fold: int, j_fold: int, data_type: str, epoch: int, loss: float, sensitivity: float, specificity: float, sp_value: float) -> None:
+def write_track_file(i_fold: int, j_fold: int, data_type: str, epoch: int, loss: float, sensitivity: float, specificity: float, sp_value: float) -> int | None:
     file_path = Path().cwd() / "log.csv"
 
     option = None
@@ -48,11 +49,15 @@ def write_track_file(i_fold: int, j_fold: int, data_type: str, epoch: int, loss:
             with open(file_path, "a") as track_file:
                 writer = csv.DictWriter(track_file, fieldnames=HEADER_NAMES)
 
-                writer.writerow(info_to_write)      
+                writer.writerow(info_to_write)   
+
+                return 1   
 
         elif not file_path.exists():
             print("\033[92mStatus: creating 'log.csv'...'\033[0m")
             make_track_file()
+
+            return 0
 
         elif file_path.exists() and not _TRACK_FILE_MADE:
             while invalid_option:

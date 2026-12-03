@@ -9,3 +9,6 @@ numpy
 pandas 
 Pillow
 rich
+
+# Env management
+dotenv
