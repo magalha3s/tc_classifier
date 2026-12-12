@@ -84,9 +84,9 @@ class Fold():
                                            batch_size = batch_size,
                                            shuffle = shuffle),
 
-                            "validation": (data[2], labels[2]),
+                            "validation": (data[1], labels[1]),
 
-                            "test": (data[1], labels[1])}
+                            "test": (data[2], labels[2])}
         
         # Fold unique identifier 
         self.id = id

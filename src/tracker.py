@@ -54,10 +54,8 @@ def write_track_file(i_fold: int, j_fold: int, data_type: str, epoch: int, loss:
                 return 1   
 
         elif not file_path.exists():
-            print("\033[92mStatus: creating 'log.csv'...'\033[0m")
+            print("\033[92mStatus: creating 'log.csv'\033[0m")
             make_track_file()
-
-            return 0
 
         elif file_path.exists() and not _TRACK_FILE_MADE:
             while invalid_option:

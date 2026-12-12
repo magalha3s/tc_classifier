@@ -41,11 +41,12 @@ models_state_dicts = {}
 
 with Progress() as progress:
     train_progress = progress.add_task("[green]Training Models ...", total = 90)
+    seeds = utils.seed_progress()
     for itest in Dataloader:
             for Fold in itest:
 
                 # Reset model and optim
-                model: xrv.models.DenseNet = utils.get_model()
+                model: xrv.models.DenseNet = utils.get_model(next(seeds))
                 optimizer = torch.optim.Adam(params=model.classifier.parameters(), lr=LR)
 
                 # Setup variables for patience calc
@@ -73,8 +74,7 @@ with Progress() as progress:
                     batch_sizes_history: list[int] = []
                     batch_losses_history: list[float] = []
                     
-                    # Enter train mode
-                    model.train()
+                    # Start Train
                     for batch, (X_train, y_train) in enumerate(Fold["train"]):
 
                         # Get logits and calculate loss with BCE with logits

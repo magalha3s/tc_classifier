@@ -38,8 +38,9 @@ def makeFrame( path: Path, image_folder: Path = Path("images")) -> dict[int, tup
                     if row[label_column] not in ["True", "False"]:
                         raise ValueError(f"Invalid value for label '{row[label_column]}' in row '{', '.join(row)}'")
 
-                    with Image.open(path.parent / image_folder / Path(row[image_path_column]).name) as img:
-                        img = io_tools.torchxrayvision_transform(img)
+                    img = Path(row[image_path_column]).name
+                    #with Image.open(path.parent / image_folder / Path(row[image_path_column]).name) as img:
+                    #    img = io_tools.torchxrayvision_transform(img)
 
                     dict_out[int(row[0])] = (img, torch.tensor(1 if row[label_column] == "True" else 0, dtype = torch.float))
                     
@@ -113,12 +114,12 @@ def model_freeze(model: xrv.models.DenseNet):
 
     return model
 
-def get_model(apply_sigmoud: bool = False) -> xrv.models.DenseNet:
-    model = model_freeze(xrv.models.DenseNet(weights       = "densenet121-res224-chex",
-                                             apply_sigmoid = apply_sigmoud))
+def get_model(seed: int, apply_sigmoud: bool = False) -> xrv.models.DenseNet:
+    model = xrv.models.DenseNet(weights = "densenet121-res224-chex", apply_sigmoid = apply_sigmoud)
+    model.op_threshs = None # type: ignore
 
     # set seed for control
-    set_seeds()
+    set_seeds(seed)
     model.classifier = torch.nn.Linear(1024,1)  # Change classificer head
 
     return model.to("cuda" if torch.cuda.is_available() else "cpu")
