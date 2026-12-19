@@ -2,8 +2,11 @@
 torch 
 torchvision 
 torchxrayvision
+torchmetrics
+torchcodec
 
 # Data and plotting
+python-dotenv
 matplotlib 
 numpy 
 pandas 

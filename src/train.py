@@ -1,171 +1,133 @@
-# Native Libs
-import copy
-import pickle
-import subprocess
+# native libs
+import os
 
-# External Libs
+# external libs
 import torch
-import torchxrayvision as xrv
-from rich.progress import Progress
+from torch.utils.data import DataLoader
+from torchmetrics import MeanMetric
+# local files
+from utils.preload import preload_images
+import utils.helper_functions as helper_functions
+from transforms.densenet121 import gray_224
+from datasets.kfold import SplitDatasetPreload as SplitDataset
 
-# Local Files
-from dataloaders.shenzendataloader import ShenzenDataLoader
-from utils import in_delta_neighborhood
-import utils
-import tracker
-
-# Print small ascii art
-utils.print_ascii()
-
-# Hyperparameters
+# hyperparameters
+DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+MODE = "shenzen"
 LR = 0.001
 BATCH_SIZE = 32
+EPOCHS = 5
 PATIENCE = 5
-DELTA = 0.02
+DELTA = 0.01
 
-# Dataloader and loss function setup
-print("\033[92mModel Setup Started\033[0m")
+# load '.env' and get paths
+helper_functions.load_env()
+splits_path = str(os.getenv(f"{MODE}_splits"))
+csv_path = str(os.getenv(f"{MODE}_csv"))
+images_dir = str(os.getenv(f"{MODE}_images"))
+
+# preload images
+frame = preload_images(csv_path = csv_path,
+                       img_folder = images_dir,
+                       transform = gray_224)
+
+# train functions
 criterion = torch.nn.BCEWithLogitsLoss()
-Dataloader = ShenzenDataLoader(
-    batch_size=BATCH_SIZE,
-    shuffle=True
-)
+model_gen = helper_functions.get_model()
+splits = helper_functions.get_splits(splits_path)
+loss_measure = MeanMetric().to(DEVICE)
 
-# Clear Terminal
-subprocess.run("clear", shell = True)
-utils.print_ascii()
-print("\033[92mModel Training Started\033[0m")
+for i, ifold in enumerate(splits):
+    for j, jfold in enumerate(ifold):
 
-# Dict to store state dicts per ID
-models_state_dicts = {}
+        # Model and optimizer
+        model = next(model_gen).to(DEVICE)
+        optimizer = torch.optim.Adam(params=model.classifier.parameters(), lr=LR)
+        epoch = 1
 
-with Progress() as progress:
-    train_progress = progress.add_task("[green]Training Models ...", total = 90)
-    seeds = utils.seed_progress()
-    for itest in Dataloader:
-            for Fold in itest:
+        # Datasets
+        train_dataset = SplitDataset(frame= frame,
+                                     splits = jfold[0])
 
-                # Reset model and optim
-                model: xrv.models.DenseNet = utils.get_model(next(seeds))
-                optimizer = torch.optim.Adam(params=model.classifier.parameters(), lr=LR)
+        validation_dataset = SplitDataset(frame = frame,
+                                          splits = jfold[1])
 
-                # Setup variables for patience calc
-                best_loss: float = float("inf")
-                best_model = copy.deepcopy(model)
-                patience: int = 0
+        test_dataset = SplitDataset(frame = frame,
+                                    splits = jfold[2])
 
-                # Get Fold identifier
-                i_fold, j_fold = Fold.get_id()
+        # Dataloaders
+        train_dataloader = DataLoader(dataset = train_dataset,
+                                      batch_size = BATCH_SIZE,
+                                      shuffle = True)
 
-                # Get validation and test images tensor
-                X_validation, y_validation = Fold["validation"]
+        validation_dataloader = DataLoader(dataset = validation_dataset,
+                                           batch_size = BATCH_SIZE)
 
-                X_test, y_test = Fold["test"]
+        test_dataloader = DataLoader(dataset = test_dataset,
+                                     batch_size = BATCH_SIZE)
 
-                # Runtime information
-                epoch: int = 0
+        while epoch <= EPOCHS:
+            model.train()
+            model.features.eval()
+            
+            loss_measure.reset()
 
-                while patience < PATIENCE:
-                    
-                    # Increment epoch
-                    epoch += 1
+            X_train: torch.Tensor; y_train: torch.Tensor
+            for X_train, y_train in train_dataloader:
+                
+                X_train, y_train = X_train.to(DEVICE), y_train.to(DEVICE)
 
-                    # Batch losses and sizes
-                    batch_sizes_history: list[int] = []
-                    batch_losses_history: list[float] = []
-                    
-                    # Start Train
-                    for batch, (X_train, y_train) in enumerate(Fold["train"]):
+                y_train_pred_logits = model(X_train).squeeze(1)
 
-                        # Get logits and calculate loss with BCE with logits
-                        y_logits: torch.Tensor = model.forward(X_train).squeeze()
-                        loss: torch.Tensor = criterion(y_logits, y_train)
+                loss_train = criterion(y_train_pred_logits,y_train)
+                optimizer.zero_grad()
 
-                        # Optimizer step
-                        optimizer.zero_grad()
-                        loss.backward()
-                        optimizer.step()
+                loss_train.backward()
+                optimizer.step()
 
-                        batch_size: int = X_train.size(dim = 0)
-                        batch_sizes_history.append(batch_size)
-                        batch_losses_history.append(loss.item()*batch_size)
-                    
-                    # save epoch information
-                    tracker.write_track_file(
-                        i_fold = i_fold,
-                        j_fold = j_fold,
-                        data_type = f"train",
-                        epoch = epoch,
-                        loss = sum(batch_losses_history)/sum(batch_sizes_history),
-                        sensitivity = 0,
-                        specificity = 0,
-                        sp_value = 0
-                    )
+                loss_measure.update(value = loss_train.detach(),
+                                    weight = X_train.size(dim = 0))
+                
+            print(f"train loss {epoch}: {loss_measure.compute().item()}")
 
-                    # Evaluate validation set
-                    model.eval()
-                    with torch.inference_mode():
-                        # Get logits and calculate loss with BCE with logits
-                        y_logits_validation: torch.Tensor = model.forward(X_validation).squeeze()
-                        validation_loss: float = criterion(y_logits_validation, y_validation).item()
+            model.eval()
+            loss_measure.reset()
+            with torch.no_grad():
 
-                        # Calculate metrics
-                        validation_sensitivity, validation_specificity, validation_sp = utils.calculate_metrics(y_validation, y_logits_validation)
+                X_validation: torch.Tensor; y_validation: torch.Tensor
+                for X_validation, y_validation in validation_dataloader:
 
-                    # Save epoch information
-                    tracker.write_track_file(
-                        i_fold=i_fold,
-                        j_fold=j_fold,
-                        data_type=f"validation",
-                        epoch=epoch,
-                        loss=validation_loss,
-                        sensitivity=validation_sensitivity,
-                        specificity=validation_specificity,
-                        sp_value=validation_sp
-                    )
+                    X_validation, y_validation = X_validation.to(DEVICE), y_validation.to(DEVICE)
 
-                    # Patience verification
-                    if validation_loss < best_loss:
-                        if in_delta_neighborhood(validation_loss, best_loss, DELTA):
-                            best_loss = validation_loss
-                            best_model = copy.deepcopy(model)
-                            patience += 1
-                        else:
-                            best_loss = validation_loss
-                            best_model = copy.deepcopy(model)
-                            patience = 0
-                    else:
-                        patience += 1
+                    y_validation_pred_logits = model(X_validation).squeeze(1)
 
-                # Swap to the best model
-                model = best_model
+                    loss_validation = criterion(y_validation_pred_logits, y_validation)
 
-                # Evaluate test set after training is finished  
-                model.eval()
+                    y_validation_preds_probs = torch.sigmoid(y_validation_pred_logits)
 
-                with torch.inference_mode():
+                    loss_measure.update(value = loss_validation.detach(),
+                                        weight = X_validation.size(dim = 0))
 
-                    y_logits_test: torch.Tensor = model.forward(X_test).squeeze()
+                print(f"validation loss {epoch}: {loss_measure.compute().item()}")
 
-                    test_loss: float = criterion(y_logits_test, y_test).item()
+            epoch += 1
 
-                    test_sensitivity, test_specificity, test_sp = utils.calculate_metrics(y_test, y_logits_test)
+        model.eval()
+        loss_measure.reset()
+        with torch.no_grad():
 
-                tracker.write_track_file(
-                    i_fold=i_fold,
-                    j_fold=j_fold,
-                    data_type="test",
-                    epoch=epoch,
-                    loss=test_loss,
-                    sensitivity=test_sensitivity,
-                    specificity=test_specificity,
-                    sp_value=test_sp
-                )
+            X_test: torch.Tensor; y_test: torch.Tensor
+            for X_test, y_test in test_dataloader:
 
-                models_state_dicts[(i_fold,j_fold)] = {k: v.detach().cpu().clone() for k, v in model.classifier.state_dict().items()}
+                X_test, y_test = X_test.to(DEVICE), y_test.to(DEVICE)
 
-                progress.update(train_progress, advance = 1)
+                y_test_pred_logits = model(X_test).squeeze(1)
 
-# Save model head
-with open('state_dicts.pkl', "wb") as file:
-    pickle.dump(models_state_dicts,file)
+                loss_test = criterion(y_test_pred_logits, y_test)
+
+                y_test_preds_probs = torch.sigmoid(y_test_pred_logits)
+
+                loss_measure.update(value = loss_test.detach(),
+                                    weight = X_test.size(dim = 0))
+
+            print(f"test loss: {loss_measure.compute().item()}")

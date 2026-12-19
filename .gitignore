@@ -1,6 +1,8 @@
 .venv/
-.venvjupyter/
 __pycache__/
+
+*test*
+
 log.csv
 paths.env
 state_dicts.pkl
